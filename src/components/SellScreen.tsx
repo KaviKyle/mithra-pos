@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useCart } from "../hooks/useCart";
 import { BarcodeInput } from "./BarcodeInput";
 import { Product, PaymentMethod } from "../types";
@@ -110,6 +110,31 @@ export function SellScreen({ onBack }: SellScreenProps) {
     },
     [cart]
   );
+
+  // F3/F4/F5 payment shortcuts — active whenever the cart has items
+  // and no modal is open. (F1/F2/F6/Esc are handled globally in App.tsx.)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (showCashModal || isProcessing || !cart.canCheckout) return;
+      switch (e.key) {
+        case "F3":
+          e.preventDefault();
+          handleCheckout("cash");
+          break;
+        case "F4":
+          e.preventDefault();
+          handleCheckout("lankaqr");
+          break;
+        case "F5":
+          e.preventDefault();
+          handleCheckout("card");
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showCashModal, isProcessing, cart.canCheckout, handleCheckout]);
 
   return (
     <div className="screen flex flex-col gap-4">
@@ -251,12 +276,18 @@ export function SellScreen({ onBack }: SellScreenProps) {
 
             <div className="mb-4">
               <label className="block text-sm font-medium mb-1">ලබාගත් මුදල</label>
-              <span className="si-label">Cash Received</span>
+              <span className="si-label">Cash Received — Enter to confirm</span>
               <input
                 type="number"
                 inputMode="numeric"
                 value={cashReceived}
                 onChange={(e) => setCashReceived(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleCashConfirm();
+                  }
+                }}
                 placeholder="0"
                 className="w-full h-14 px-4 text-2xl font-bold tabular border-2 border-gray-300 rounded-xl 
                            focus:border-black focus:ring-2 focus:ring-black"

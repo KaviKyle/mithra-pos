@@ -5,6 +5,8 @@ import { SellScreen } from "./components/SellScreen";
 import { StockScreen } from "./components/StockScreen";
 import { StockCountScreen } from "./components/StockCountScreen";
 import { AddProductScreen } from "./components/AddProductScreen";
+import { DayCloseScreen } from "./components/DayCloseScreen";
+import { getTodaySalesCount, getProducts } from "./lib/supabase";
 import { Screen } from "./types";
 
 /**
@@ -14,9 +16,8 @@ import { Screen } from "./types";
  */
 export default function App() {
   const [screen, setScreen] = useState<Screen>("home");
-  // Day 3 will wire these to live data (today's sales count, reorder banner)
-  const [todaySalesCount] = useState(0);
-  const [hasReorderItems] = useState(false);
+  const [todaySalesCount, setTodaySalesCount] = useState(0);
+  const [hasReorderItems, setHasReorderItems] = useState(false);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -58,6 +59,27 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [screen]);
 
+  // Home screen stats — refresh every time dad lands back on Home
+  useEffect(() => {
+    if (screen !== "home") return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const [count, products] = await Promise.all([getTodaySalesCount(), getProducts()]);
+        if (cancelled) return;
+        setTodaySalesCount(count);
+        setHasReorderItems(products.some((p) => p.stockQty <= p.reorderLevel));
+      } catch (err) {
+        console.error("Failed to load home stats:", err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [screen]);
+
   const navigateTo = useCallback((s: Screen) => setScreen(s), []);
   const goHome = useCallback(() => setScreen("home"), []);
   const goStock = useCallback(() => setScreen("stock"), []);
@@ -66,6 +88,7 @@ export default function App() {
     <div className="min-h-screen bg-gray-50">
       <Toaster
         position="top-center"
+        containerClassName="no-print"
         toastOptions={{
           duration: 2000,
           style: {
@@ -92,13 +115,7 @@ export default function App() {
 
       {screen === "addProduct" && <AddProductScreen onBack={goStock} />}
 
-      {screen === "dayClose" && (
-        <div className="screen flex flex-col items-center justify-center gap-4">
-          <h1 className="text-2xl font-bold">Day Close</h1>
-          <p className="text-gray-500">මෙම screen තවම නිර්මාණය කර නැත.</p>
-          <button onClick={goHome} className="btn-primary">ආපසු</button>
-        </div>
-      )}
+      {screen === "dayClose" && <DayCloseScreen onBack={goHome} />}
     </div>
   );
 }

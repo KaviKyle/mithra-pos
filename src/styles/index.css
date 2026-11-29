@@ -80,12 +80,70 @@
   }
 }
 
-/* Print receipt styles */
+/* ─── Print (Day Close summary / receipts) ─── */
+
+/* Hidden on screen, shown only on paper */
+.print-only {
+  display: none;
+}
+
 @media print {
   .no-print {
     display: none !important;
   }
+
+  .print-only {
+    display: block !important;
+  }
+
   body {
     background: white;
+  }
+
+  /* Receipt-style summary, sized for thermal/A5 printers */
+  .print-receipt {
+    width: 72mm;
+    margin: 0 auto;
+    font-family: ui-monospace, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    color: black;
+  }
+
+  .print-receipt h1 {
+    font-size: 14px;
+    font-weight: bold;
+    text-align: center;
+    margin-bottom: 4px;
+  }
+
+  .print-receipt .print-center {
+    text-align: center;
+  }
+
+  .print-receipt hr {
+    border: none;
+    border-top: 1px dashed #000;
+    margin: 8px 0;
+  }
+
+  .print-receipt table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .print-receipt td {
+    padding: 2px 0;
+    vertical-align: top;
+  }
+
+  .print-receipt td:last-child {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .print-receipt .print-total td {
+    font-weight: bold;
+    font-size: 13px;
   }
 }

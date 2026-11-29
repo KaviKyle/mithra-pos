@@ -1,5 +1,15 @@
 import { createClient } from "@supabase/supabase-js";
 import { Product, Sale, SaleItem, DailyClosure } from "../types";
+import { toLocalDateString } from "./dayClose";
+
+/** Local midnight → next local midnight as ISO range for "today" queries. */
+function todayRange(): { start: string; end: string } {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return { start: start.toISOString(), end: end.toISOString() };
+}
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || "";
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
@@ -178,10 +188,76 @@ export async function createSale(
   };
 }
 
+/** All of today's sales (newest last). Items are not fetched — use sale_items if needed. */
+export async function getTodaySales(): Promise<Sale[]> {
+  const { start, end } = todayRange();
+  const { data, error } = await supabase
+    .from("sales")
+    .select("*")
+    .gte("timestamp", start)
+    .lt("timestamp", end)
+    .order("timestamp");
+  if (error) throw error;
+  return (data || []).map(fromDbSale);
+}
+
+/** Count of today's sales — cheap head-only query for the Home screen. */
+export async function getTodaySalesCount(): Promise<number> {
+  const { start, end } = todayRange();
+  const { count, error } = await supabase
+    .from("sales")
+    .select("id", { count: "exact", head: true })
+    .gte("timestamp", start)
+    .lt("timestamp", end);
+  if (error) throw error;
+  return count ?? 0;
+}
+
 // ─── Daily Closures ─────────────────────────────────────────────────
 
+export interface CloseDayInput {
+  date: string; // local YYYY-MM-DD
+  totalSales: number;
+  totalCash: number;
+  totalLankaqr: number;
+  totalCard: number;
+  physicalCash: number;
+  variance: number;
+}
+
+/**
+ * Closes the day: upserts the daily_closures row (one per date) and
+ * marks all of today's sales as closed.
+ */
+export async function closeDay(input: CloseDayInput): Promise<void> {
+  const { error } = await supabase.from("daily_closures").upsert(
+    {
+      date: input.date,
+      total_sales: input.totalSales,
+      total_cash: input.totalCash,
+      total_lankaqr: input.totalLankaqr,
+      total_card: input.totalCard,
+      physical_cash: input.physicalCash,
+      variance: input.variance,
+      is_closed: true,
+      closed_at: new Date().toISOString(),
+    },
+    { onConflict: "date" }
+  );
+  if (error) throw error;
+
+  const { start, end } = todayRange();
+  const { error: salesError } = await supabase
+    .from("sales")
+    .update({ is_closed: true })
+    .gte("timestamp", start)
+    .lt("timestamp", end)
+    .eq("is_closed", false);
+  if (salesError) throw salesError;
+}
+
 export async function getTodayClosure(): Promise<DailyClosure | null> {
-  const today = new Date().toISOString().split("T")[0];
+  const today = toLocalDateString();
   const { data, error } = await supabase
     .from("daily_closures")
     .select("*")
@@ -215,6 +291,18 @@ function toDbProduct(product: Omit<Product, "id" | "createdAt" | "updatedAt">): 
     sell_price: product.sellPrice,
     stock_qty: product.stockQty,
     reorder_level: product.reorderLevel,
+  };
+}
+
+function fromDbSale(row: Record<string, unknown>): Sale {
+  return {
+    id: String(row.id),
+    timestamp: String(row.timestamp ?? row.created_at),
+    total: Number(row.total),
+    paymentMethod: String(row.payment_method) as Sale["paymentMethod"],
+    cashReceived: row.cash_received != null ? Number(row.cash_received) : undefined,
+    changeAmount: row.change_amount != null ? Number(row.change_amount) : undefined,
+    items: [], // sale_items not fetched here — totals only
   };
 }
 

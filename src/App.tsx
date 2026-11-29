@@ -2,6 +2,9 @@ import { useState, useEffect, useCallback } from "react";
 import { Toaster } from "react-hot-toast";
 import { HomeScreen } from "./components/HomeScreen";
 import { SellScreen } from "./components/SellScreen";
+import { StockScreen } from "./components/StockScreen";
+import { StockCountScreen } from "./components/StockCountScreen";
+import { AddProductScreen } from "./components/AddProductScreen";
 import { Screen } from "./types";
 
 /**
@@ -11,13 +14,27 @@ import { Screen } from "./types";
  */
 export default function App() {
   const [screen, setScreen] = useState<Screen>("home");
-  const [todaySalesCount, setTodaySalesCount] = useState(0);
-  const [hasReorderItems, setHasReorderItems] = useState(false);
+  // Day 3 will wire these to live data (today's sales count, reorder banner)
+  const [todaySalesCount] = useState(0);
+  const [hasReorderItems] = useState(false);
 
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't intercept if modal/input is focused
+      // Escape works everywhere (even with an input focused) — but never
+      // while a modal is open, so it can't discard e.g. the cash modal.
+      if (e.key === "Escape") {
+        if (document.querySelector('[data-modal="true"]')) return;
+        if (screen !== "home") {
+          e.preventDefault();
+          (document.activeElement as HTMLElement | null)?.blur();
+          // Stock sub-screens go back to Stock; everything else goes Home
+          setScreen(screen === "stockCount" || screen === "addProduct" ? "stock" : "home");
+        }
+        return;
+      }
+
+      // F-keys: don't intercept while typing in an input
       const target = e.target as HTMLElement;
       if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") return;
 
@@ -34,12 +51,6 @@ export default function App() {
           e.preventDefault();
           setScreen("dayClose");
           break;
-        case "Escape":
-          if (screen !== "home") {
-            e.preventDefault();
-            setScreen("home");
-          }
-          break;
       }
     };
 
@@ -49,6 +60,7 @@ export default function App() {
 
   const navigateTo = useCallback((s: Screen) => setScreen(s), []);
   const goHome = useCallback(() => setScreen("home"), []);
+  const goStock = useCallback(() => setScreen("stock"), []);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -74,29 +86,11 @@ export default function App() {
 
       {screen === "sell" && <SellScreen onBack={goHome} />}
 
-      {screen === "stock" && (
-        <div className="screen flex flex-col items-center justify-center gap-4">
-          <h1 className="text-2xl font-bold">Stock</h1>
-          <p className="text-gray-500">මෙම screen තවම නිර්මාණය කර නැත.</p>
-          <button onClick={goHome} className="btn-primary">ආපසු</button>
-        </div>
-      )}
+      {screen === "stock" && <StockScreen onNavigate={navigateTo} onBack={goHome} />}
 
-      {screen === "stockCount" && (
-        <div className="screen flex flex-col items-center justify-center gap-4">
-          <h1 className="text-2xl font-bold">Stock Count</h1>
-          <p className="text-gray-500">මෙම screen තවම නිර්මාණය කර නැත.</p>
-          <button onClick={goHome} className="btn-primary">ආපසු</button>
-        </div>
-      )}
+      {screen === "stockCount" && <StockCountScreen onBack={goStock} />}
 
-      {screen === "addProduct" && (
-        <div className="screen flex flex-col items-center justify-center gap-4">
-          <h1 className="text-2xl font-bold">Add Product</h1>
-          <p className="text-gray-500">මෙම screen තවම නිර්මාණය කර නැත.</p>
-          <button onClick={goHome} className="btn-primary">ආපසු</button>
-        </div>
-      )}
+      {screen === "addProduct" && <AddProductScreen onBack={goStock} />}
 
       {screen === "dayClose" && (
         <div className="screen flex flex-col items-center justify-center gap-4">

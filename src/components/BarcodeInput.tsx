@@ -1,17 +1,20 @@
-import { useState, useRef, useEffect, KeyboardEvent } from "react";
+import { useState, useRef, useEffect, KeyboardEvent, RefObject } from "react";
 import { Product } from "../types";
 import { searchProducts, getProductByBarcode } from "../lib/supabase";
 
 interface BarcodeInputProps {
   onProductSelect: (product: Product) => void;
   disabled?: boolean;
+  /** Optional external ref — lets parent screens (e.g. Stock Count) refocus the input programmatically */
+  inputRef?: RefObject<HTMLInputElement>;
 }
 
-export function BarcodeInput({ onProductSelect, disabled }: BarcodeInputProps) {
+export function BarcodeInput({ onProductSelect, disabled, inputRef: externalRef }: BarcodeInputProps) {
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<Product[]>([]);
   const [isSearching, setIsSearching] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const internalRef = useRef<HTMLInputElement>(null);
+  const inputRef = externalRef ?? internalRef;
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
   // Auto-focus barcode input, BUT skip if modal is open or another input is focused
@@ -40,7 +43,7 @@ export function BarcodeInput({ onProductSelect, disabled }: BarcodeInputProps) {
 
     document.addEventListener("click", handleClick);
     return () => document.removeEventListener("click", handleClick);
-  }, [disabled]);
+  }, [disabled, inputRef]);
 
   // Focus on mount if nothing else is focused
   useEffect(() => {
@@ -48,7 +51,7 @@ export function BarcodeInput({ onProductSelect, disabled }: BarcodeInputProps) {
     if (!inputRef.current) return;
     if (document.activeElement && document.activeElement.tagName === "INPUT") return;
     inputRef.current.focus();
-  }, [disabled]);
+  }, [disabled, inputRef]);
 
   const handleInputChange = async (value: string) => {
     setQuery(value);

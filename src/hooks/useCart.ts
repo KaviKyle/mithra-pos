@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { Product, CartItem, PaymentMethod } from "../types";
+import { Product, CartItem } from "../types";
 
 export interface UseCartReturn {
   items: CartItem[];

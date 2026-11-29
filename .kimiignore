@@ -36,3 +36,5 @@ coverage
 
 # Supabase local
 .supabase
+prompt.txt
+*-response.md

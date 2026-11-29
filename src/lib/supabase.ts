@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { Product, Sale, DailyClosure } from "../types";
+import { Product, Sale, SaleItem, DailyClosure } from "../types";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || "";
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
@@ -55,6 +55,65 @@ export async function updateStock(productId: string, newQty: number): Promise<vo
   if (error) throw error;
 }
 
+// ─── Internal Barcodes (9000000–9999999) ────────────────────────────
+
+const INTERNAL_BARCODE_MIN = 9000000;
+const INTERNAL_BARCODE_MAX = 9999999;
+
+/**
+ * Returns the next available internal barcode in the 9000000+ range.
+ * Barcodes are TEXT in the DB and real EAN/UPC codes can also start with 9,
+ * so we filter strictly to 7-digit codes inside the reserved range.
+ */
+export async function getNextInternalBarcode(): Promise<string> {
+  const { data, error } = await supabase
+    .from("products")
+    .select("barcode")
+    .like("barcode", "9%");
+  if (error) throw error;
+
+  let max = INTERNAL_BARCODE_MIN - 1;
+  for (const row of data || []) {
+    const b = String(row.barcode ?? "");
+    if (!/^\d{7}$/.test(b)) continue;
+    const n = parseInt(b, 10);
+    if (n >= INTERNAL_BARCODE_MIN && n <= INTERNAL_BARCODE_MAX && n > max) {
+      max = n;
+    }
+  }
+
+  const next = max + 1;
+  if (next > INTERNAL_BARCODE_MAX) {
+    throw new Error("Internal barcode range (9000000-9999999) exhausted");
+  }
+  return String(next);
+}
+
+// ─── Stock Counts ───────────────────────────────────────────────────
+
+export interface StockCountEntry {
+  productId: string;
+  previousQty: number;
+  newQty: number;
+}
+
+/**
+ * Applies a stock count walk: updates each product's stock_qty and
+ * writes an audit row to stock_counts for every item.
+ */
+export async function applyStockCounts(entries: StockCountEntry[]): Promise<void> {
+  for (const entry of entries) {
+    await updateStock(entry.productId, entry.newQty);
+
+    const { error } = await supabase.from("stock_counts").insert({
+      product_id: entry.productId,
+      previous_qty: entry.previousQty,
+      new_qty: entry.newQty,
+    });
+    if (error) throw error;
+  }
+}
+
 // ─── Sales ──────────────────────────────────────────────────────────
 
 export async function createSale(
@@ -81,8 +140,17 @@ export async function createSale(
     line_total: item.lineTotal,
   }));
 
-  const { error: itemsError } = await supabase.from("sale_items").insert(saleItems);
+  const { data: insertedItems, error: itemsError } = await supabase
+    .from("sale_items")
+    .insert(saleItems)
+    .select();
   if (itemsError) throw itemsError;
+
+  // Attach the DB-generated ids to the items we return (insert order is preserved)
+  const returnedItems: SaleItem[] = items.map((item, i) => ({
+    ...item,
+    id: insertedItems?.[i] ? String(insertedItems[i].id) : `local-${i}`,
+  }));
 
   // Decrement stock for each item
   for (const item of items) {
@@ -106,7 +174,7 @@ export async function createSale(
     paymentMethod: saleData.payment_method,
     cashReceived: saleData.cash_received,
     changeAmount: saleData.change_amount,
-    items,
+    items: returnedItems,
   };
 }
 

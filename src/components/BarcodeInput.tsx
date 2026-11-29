@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, KeyboardEvent, RefObject } from "react";
 import { Product } from "../types";
-import { searchProducts, getProductByBarcode } from "../lib/supabase";
+import { findProductByBarcode, findProductsByName } from "../lib/offline";
 
 interface BarcodeInputProps {
   onProductSelect: (product: Product) => void;
@@ -63,14 +63,14 @@ export function BarcodeInput({ onProductSelect, disabled, inputRef: externalRef 
     debounceRef.current = setTimeout(async () => {
       setIsSearching(true);
       try {
-        const byBarcode = await getProductByBarcode(value);
+        const byBarcode = await findProductByBarcode(value);
         if (byBarcode) {
           onProductSelect(byBarcode);
           setQuery("");
           setIsSearching(false);
           return;
         }
-        const results = await searchProducts(value);
+        const results = await findProductsByName(value);
         setSuggestions(results);
       } catch (err) {
         console.error("Search error:", err);

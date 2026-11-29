@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import toast from "react-hot-toast";
 import { Product, Screen } from "../types";
-import { getProducts } from "../lib/supabase";
+import { getProductsOfflineFirst } from "../lib/offline";
 
 type CategoryFilter = "all" | Product["category"];
 
@@ -43,7 +43,7 @@ export function StockScreen({ onNavigate, onBack }: StockScreenProps) {
     setIsLoading(true);
     setLoadError(false);
     try {
-      const data = await getProducts();
+      const data = await getProductsOfflineFirst();
       setProducts(data);
     } catch (err) {
       console.error("Failed to load products:", err);

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useCart } from "../hooks/useCart";
 import { BarcodeInput } from "./BarcodeInput";
 import { Product, PaymentMethod } from "../types";
-import { createSale } from "../lib/supabase";
+import { recordSale } from "../lib/offline";
 import toast from "react-hot-toast";
 
 interface SellScreenProps {
@@ -34,7 +34,7 @@ export function SellScreen({ onBack }: SellScreenProps) {
           lineTotal: item.lineTotal,
         }));
 
-        await createSale(
+        const result = await recordSale(
           {
             total: cart.total,
             paymentMethod: method,
@@ -42,11 +42,15 @@ export function SellScreen({ onBack }: SellScreenProps) {
           saleItems
         );
 
-        toast.success(
-          method === "lankaqr"
-            ? "LankaQR ගෙවීම සටහන් කරන ලදී"
-            : "Card ගෙවීම සටහන් කරන ලදී"
-        );
+        if (result.queued) {
+          toast("Offline — විකුණුම online වූ විට sync වේ", { icon: "🟡", duration: 3000 });
+        } else {
+          toast.success(
+            method === "lankaqr"
+              ? "LankaQR ගෙවීම සටහන් කරන ලදී"
+              : "Card ගෙවීම සටහන් කරන ලදී"
+          );
+        }
         cart.clearCart();
       } catch (err) {
         console.error("Checkout error:", err);
@@ -78,7 +82,7 @@ export function SellScreen({ onBack }: SellScreenProps) {
         lineTotal: item.lineTotal,
       }));
 
-      await createSale(
+      const result = await recordSale(
         {
           total: cart.total,
           paymentMethod: "cash",
@@ -88,7 +92,14 @@ export function SellScreen({ onBack }: SellScreenProps) {
         saleItems
       );
 
-      toast.success(`Cash ගෙවීම සටහන් කරන ලදී. Balance: Rs. ${change.toLocaleString()}`);
+      if (result.queued) {
+        toast(`Offline — විකුණුම online වූ විට sync වේ. Balance: Rs. ${change.toLocaleString()}`, {
+          icon: "🟡",
+          duration: 3000,
+        });
+      } else {
+        toast.success(`Cash ගෙවීම සටහන් කරන ලදී. Balance: Rs. ${change.toLocaleString()}`);
+      }
       setCashReceived("");
       cart.clearCart();
     } catch (err) {
